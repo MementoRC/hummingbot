@@ -23,6 +23,7 @@ class ExecutorConfigBase(BaseModel):
         "twap_executor",
         "lp_executor",
         "lp_amm_executor",
+        "progressive_executor",
     ]
     timestamp: float | None = None
     controller_id: str = "main"
