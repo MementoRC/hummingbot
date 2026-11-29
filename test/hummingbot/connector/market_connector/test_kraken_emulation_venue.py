@@ -26,6 +26,7 @@ from strategy_framework.linked_orders import (  # noqa: E402
     LegFill,
     LegSnapshot,
     LinkedOrderManagerConfig,
+    UnsupportedLegError,
 )
 
 from hummingbot.connector.market_connector.kraken_emulation_venue import KrakenEmulationVenue  # noqa: E402
@@ -51,7 +52,7 @@ def _stop_leg():
     )
 
 
-def _trailing_limit_leg():
+def _trailing_limit_leg(trail_kind=TriggerKind.RELATIVE_OFFSET, distance="2"):
     return LegSpec(
         role=LegRole.OCO_LEG,
         order_type=OrderType.TRAILING_STOP_LIMIT,
@@ -60,9 +61,9 @@ def _trailing_limit_leg():
         trigger=TriggerSpec(
             kind=TriggerKind.ABSOLUTE,
             value=D("1"),
-            trail=TrailSpec(kind=TriggerKind.PERCENT, distance=D("0.02")),
+            trail=TrailSpec(kind=trail_kind, distance=D(distance)),
         ),
-        limit_offset=D("-0.005"),
+        limit_offset=D("-1"),
     )
 
 
@@ -167,8 +168,15 @@ class KrakenEmulationVenueTests(unittest.IsolatedAsyncioTestCase):
             None,
         )
         assert kwargs["trigger"] is leg.trigger
-        assert kwargs["limit_price"] == D("-0.005")
+        assert kwargs["limit_price"] == D("-1")
         assert kwargs["cl_ord_id"] == TAG
+
+    async def test_percent_trailing_stop_limit_refused(self):
+        leg = _trailing_limit_leg(TriggerKind.PERCENT, "0.02")
+        assert not self.venue.supports_leg(PAIR, leg)
+        with pytest.raises(UnsupportedLegError):
+            await self.venue.place_leg(PAIR, leg, link_tag=TAG)
+        assert self.gateway.calls == []
 
     async def test_place_non_trailing_leg_sends_no_limit_price(self):
         await self.venue.place_leg(PAIR, _stop_leg(), link_tag=TAG)

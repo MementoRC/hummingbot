@@ -4,12 +4,18 @@ from typing import Any, Awaitable, Callable, Optional, Sequence, Union
 
 from data_type_primitives import CancelOutcome, LegSpec, OrderState
 from data_type_primitives.common import OrderType
+from data_type_primitives.trigger_spec import TriggerKind
 from market_connector.exchanges.kraken.mixins.orders import KRAKEN_ORDER_CAPABILITIES
-from strategy_framework.linked_orders import LegFill, LegSnapshot
+from strategy_framework.linked_orders import LegFill, LegSnapshot, UnsupportedLegError
 
 LinkTag = Union[str, int]
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _is_percent_trail(leg: LegSpec) -> bool:
+    trail = leg.trigger.trail if leg.trigger is not None else None
+    return trail is not None and trail.kind is TriggerKind.PERCENT
 
 
 def _to_sf_snapshot(snapshot: Any) -> LegSnapshot:
@@ -39,9 +45,14 @@ class KrakenEmulationVenue:
             return False
 
     def supports_leg(self, target: str, leg: LegSpec) -> bool:
-        return leg.order_type in KRAKEN_ORDER_CAPABILITIES.order_types
+        if leg.order_type not in KRAKEN_ORDER_CAPABILITIES.order_types:
+            return False
+        # limit_offset is a price offset; Kraken reads limit_price as a fraction for percent trails.
+        return not (leg.order_type is OrderType.TRAILING_STOP_LIMIT and _is_percent_trail(leg))
 
     async def place_leg(self, target: str, leg: LegSpec, *, link_tag: LinkTag) -> str:
+        if not self.supports_leg(target, leg):
+            raise UnsupportedLegError(0, leg.role, leg.order_type)
         # LegSpec.price is the limit price for *_LIMIT types and None for trigger-only/market types,
         # which is what the P3 _create_order passes (trigger-only types carry no price there either).
         # TRAILING_STOP_LIMIT carries its signed limit offset (price2) as limit_price; the trail comes from trigger.
