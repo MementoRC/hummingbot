@@ -18,6 +18,7 @@ from hummingbot.strategy_v2.executors.data_types import PositionSummary
 from hummingbot.strategy_v2.executors.dca_executor.dca_executor import DCAExecutor
 from hummingbot.strategy_v2.executors.executor_factory import ExecutorFactory
 from hummingbot.strategy_v2.executors.grid_executor.grid_executor import GridExecutor
+from hummingbot.strategy_v2.executors.lp_amm_executor.lp_amm_executor import LPAmmExecutor
 from hummingbot.strategy_v2.executors.lp_executor.lp_executor import LPExecutor
 from hummingbot.strategy_v2.executors.order_executor.order_executor import OrderExecutor
 from hummingbot.strategy_v2.executors.position_executor.position_executor import PositionExecutor
@@ -219,6 +220,7 @@ class ExecutorOrchestrator:
         "order_executor": OrderExecutor,
         "lp_executor": LPExecutor,
         "position_on_exchange_executor": PositionOnExchangeExecutor,
+        "lp_amm_executor": LPAmmExecutor,
     }
 
     @classmethod
@@ -293,7 +295,10 @@ class ExecutorOrchestrator:
         if executor_info.close_type != CloseType.POSITION_HOLD:
             report.realized_pnl_quote += executor_info.net_pnl_quote
         # Held LP inventory does not carry the executor's accumulated swap volume.
-        if executor_info.close_type != CloseType.POSITION_HOLD or executor_info.type == "lp_executor":
+        if executor_info.close_type != CloseType.POSITION_HOLD or executor_info.type in (
+            "lp_executor",
+            "lp_amm_executor",
+        ):
             report.volume_traded += executor_info.filled_amount_quote
         if executor_info.close_type:
             report.close_type_counts[executor_info.close_type] = (
@@ -907,7 +912,10 @@ class ExecutorOrchestrator:
                 if executor_info.close_type != CloseType.POSITION_HOLD:
                     report.realized_pnl_quote += executor_info.net_pnl_quote
                 # Ordinary held fills are counted by positions; LP swap volume is not.
-                if executor_info.close_type != CloseType.POSITION_HOLD or executor_info.type == "lp_executor":
+                if executor_info.close_type != CloseType.POSITION_HOLD or executor_info.type in (
+                    "lp_executor",
+                    "lp_amm_executor",
+                ):
                     report.volume_traded += executor_info.filled_amount_quote
                 if executor_info.close_type:
                     report.close_type_counts[executor_info.close_type] = (
