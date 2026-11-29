@@ -39,14 +39,13 @@ class KrakenEmulationVenue:
             return False
 
     def supports_leg(self, target: str, leg: LegSpec) -> bool:
-        # Percent trailing-stop-limit needs MC #298 (130918a), which is not in the current pin: deferred.
-        if leg.order_type is OrderType.TRAILING_STOP_LIMIT:
-            return False
         return leg.order_type in KRAKEN_ORDER_CAPABILITIES.order_types
 
     async def place_leg(self, target: str, leg: LegSpec, *, link_tag: LinkTag) -> str:
         # LegSpec.price is the limit price for *_LIMIT types and None for trigger-only/market types,
         # which is what the P3 _create_order passes (trigger-only types carry no price there either).
+        # TRAILING_STOP_LIMIT carries its signed limit offset (price2) as limit_price; the trail comes from trigger.
+        extras = {"limit_price": leg.limit_offset} if leg.order_type is OrderType.TRAILING_STOP_LIMIT else {}
         await self._gateway.place_order(
             target,
             leg.order_type,
@@ -55,6 +54,7 @@ class KrakenEmulationVenue:
             leg.price,
             cl_ord_id=link_tag,
             trigger=leg.trigger,
+            **extras,
         )
         # SF matches fills by exact equality on the tag, so return it rather than the txid.
         return str(link_tag)

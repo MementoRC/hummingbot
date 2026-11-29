@@ -51,6 +51,21 @@ def _stop_leg():
     )
 
 
+def _trailing_limit_leg():
+    return LegSpec(
+        role=LegRole.OCO_LEG,
+        order_type=OrderType.TRAILING_STOP_LIMIT,
+        trade_type=TradeType.SELL,
+        amount=D("1"),
+        trigger=TriggerSpec(
+            kind=TriggerKind.ABSOLUTE,
+            value=D("1"),
+            trail=TrailSpec(kind=TriggerKind.PERCENT, distance=D("0.02")),
+        ),
+        limit_offset=D("-0.005"),
+    )
+
+
 def _mc_snapshot(state, filled="0"):
     return McLegSnapshot(client_order_id=TAG, link_tag=TAG, state=state, filled=D(filled))
 
@@ -137,20 +152,27 @@ class KrakenEmulationVenueTests(unittest.IsolatedAsyncioTestCase):
     def test_supports_leg_by_capabilities(self):
         assert self.venue.supports_leg(PAIR, _limit_leg())
         assert self.venue.supports_leg(PAIR, _stop_leg())
-        # Percent trailing-stop-limit is deferred (needs MC #298), even though Kraken lists the type.
-        trailing_limit = LegSpec(
-            role=LegRole.OCO_LEG,
-            order_type=OrderType.TRAILING_STOP_LIMIT,
-            trade_type=TradeType.SELL,
-            amount=D("1"),
-            trigger=TriggerSpec(
-                kind=TriggerKind.PERCENT,
-                value=D("0.01"),
-                trail=TrailSpec(kind=TriggerKind.PERCENT, distance=D("0.01")),
-            ),
-            limit_offset=D("-1"),
+        assert self.venue.supports_leg(PAIR, _trailing_limit_leg())
+
+    async def test_place_trailing_stop_limit_forwards_trail_and_limit_offset(self):
+        leg = _trailing_limit_leg()
+        assert await self.venue.place_leg(PAIR, leg, link_tag=TAG) == TAG
+        name, pair, order_type, side, amount, price, kwargs = self.gateway.calls[0]
+        assert (name, pair, order_type, side, amount, price) == (
+            "place_order",
+            PAIR,
+            OrderType.TRAILING_STOP_LIMIT,
+            TradeType.SELL,
+            D("1"),
+            None,
         )
-        assert not self.venue.supports_leg(PAIR, trailing_limit)
+        assert kwargs["trigger"] is leg.trigger
+        assert kwargs["limit_price"] == D("-0.005")
+        assert kwargs["cl_ord_id"] == TAG
+
+    async def test_place_non_trailing_leg_sends_no_limit_price(self):
+        await self.venue.place_leg(PAIR, _stop_leg(), link_tag=TAG)
+        assert self.gateway.calls[0][6]["limit_price"] is None
 
     async def test_subscribe_converts_fill_and_unsubscribes(self):
         received = []
