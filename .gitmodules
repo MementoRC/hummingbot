@@ -70,3 +70,7 @@
 	path = sub-packages/state-store
 	url = https://github.com/MementoRC/hb-state-store.git
 	branch = development
+[submodule "sub-packages/market-recorder"]
+	path = sub-packages/market-recorder
+	url = https://github.com/MementoRC/hb-market-recorder.git
+	branch = development
