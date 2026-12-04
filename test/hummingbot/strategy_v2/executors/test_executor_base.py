@@ -168,6 +168,30 @@ class TestExecutorBase(IsolatedAsyncioWrapperTestCase, LoggerMixinForTest):
         available_balance = self.component.get_available_balance("connector1", "ETH")
         self.assertEqual(available_balance, Decimal("0.0"))
 
+    def test_lock_order_candidate_delegates_to_budget_checker(self):
+        budget_checker = MagicMock()
+        locked = MagicMock()
+        budget_checker.adjust_candidate_and_lock_available_collateral.return_value = locked
+        self.component.connectors = {"connector1": MagicMock(budget_checker=budget_checker)}
+        candidate = MagicMock()
+
+        result = self.component.lock_order_candidate("connector1", candidate)
+
+        self.assertIs(result, locked)
+        budget_checker.adjust_candidate_and_lock_available_collateral.assert_called_once_with(candidate)
+
+    def test_unlock_order_candidate_delegates_to_budget_checker(self):
+        budget_checker = MagicMock()
+        released = MagicMock()
+        budget_checker.release_locked_collateral.return_value = released
+        self.component.connectors = {"connector1": MagicMock(budget_checker=budget_checker)}
+        candidate = MagicMock()
+
+        result = self.component.unlock_order_candidate("connector1", candidate)
+
+        self.assertIs(result, released)
+        budget_checker.release_locked_collateral.assert_called_once_with(candidate)
+
     def test_get_in_flight_order(self):
         in_flight_orders = self.component.get_in_flight_order("connector1", "OID-BUY-1")
         self.assertEqual(in_flight_orders, None)
