@@ -39,6 +39,7 @@ class KrakenMcExchangeTests(unittest.TestCase):
         self.assertTrue(self.exchange._core_options["own_trades_ws"])
 
     def test_descriptor_fees_and_not_ready_before_start(self):
-        self.assertEqual(Decimal("0.0025"), self.exchange._descriptor.default_maker_fee)
+        # Kraken Pro spot Tier 1 defaults: maker 0.004 / taker 0.008 (mc#376)
+        self.assertEqual(Decimal("0.004"), self.exchange._descriptor.default_maker_fee)
         self.assertFalse(self.exchange.ready)
         self.assertEqual(5, len(self.exchange.status_dict))
