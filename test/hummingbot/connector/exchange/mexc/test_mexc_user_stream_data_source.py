@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import json
 import re
 from test.isolated_asyncio_wrapper_test_case import IsolatedAsyncioWrapperTestCase
@@ -69,8 +70,15 @@ class MexcUserStreamDataSourceUnitTests(IsolatedAsyncioWrapperTestCase):
         self.connector._set_trading_pair_symbol_map(bidict({self.ex_trading_pair: self.trading_pair}))
 
     def tearDown(self) -> None:
-        self.listening_task and self.listening_task.cancel()
         super().tearDown()
+
+    async def asyncTearDown(self) -> None:
+        task = getattr(self, "listening_task", None)
+        if task is not None and not task.done():
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await task
+        await super().asyncTearDown()
 
     def handle(self, record):
         self.log_records.append(record)
@@ -279,8 +287,11 @@ class MexcUserStreamDataSourceUnitTests(IsolatedAsyncioWrapperTestCase):
         mock_ws.return_value = self.mocking_assistant.create_websocket_mock()
         self.mocking_assistant.add_websocket_aiohttp_message(mock_ws.return_value, "")
 
-        self.data_source._sleep = AsyncMock()
-        self.data_source._sleep.side_effect = asyncio.CancelledError()
+        # Block (instead of cancelling) so the listen-key loop cannot disconnect the ws before the message is consumed
+        async def block_forever(*_, **__):
+            await asyncio.Event().wait()
+
+        self.data_source._sleep = block_forever
         msg_queue = asyncio.Queue()
         self.listening_task = self.local_event_loop.create_task(
             self.data_source.listen_for_user_stream(msg_queue)
