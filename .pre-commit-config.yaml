@@ -7,15 +7,14 @@ repos:
       - id: check-yaml
       - id: check-added-large-files
       - id: detect-private-key
-        exclude: ^.*lambdaplex_auth\.py$
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.15.7
     hooks:
       - id: ruff
         args: [--fix]
-        exclude: '\.(pyx|pxd)$|^sub-packages/|^setup\.py$'
+        exclude: '\.(pyx|pxd)$|^sub-packages/'
       - id: ruff-format
-        exclude: '\.(pyx|pxd)$|^sub-packages/|^setup\.py$'
+        exclude: '\.(pyx|pxd)$|^sub-packages/'
   # cython-lint disabled: hundreds of pre-existing violations in legacy .pyx files
   # Run manually via: pixi run lint-cython
   # - repo: https://github.com/MarcoGorelli/cython-lint
