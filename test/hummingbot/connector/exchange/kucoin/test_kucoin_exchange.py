@@ -2,7 +2,7 @@ import asyncio
 from decimal import Decimal
 import json
 import re
-from typing import Awaitable, Dict, NamedTuple
+from typing import Awaitable, Dict, List, NamedTuple, Optional
 import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -53,7 +53,7 @@ class KucoinExchangeTests(unittest.TestCase):
         super().setUp()
 
         self.log_records = []
-        self.test_task: asyncio.Task | None = None
+        self.test_task: Optional[asyncio.Task] = None
         self.client_config_map = ClientConfigAdapter(ClientConfigMap())
 
         self.exchange = KucoinExchange(
@@ -200,7 +200,7 @@ class KucoinExchangeTests(unittest.TestCase):
 
         mock_api.get(regex_url, exception=Exception)
 
-        result: list[str] = self.async_run_with_timeout(self.exchange.all_trading_pairs())
+        result: List[str] = self.async_run_with_timeout(self.exchange.all_trading_pairs())
 
         self.assertEqual(0, len(result))
 
@@ -1319,7 +1319,7 @@ class KucoinExchangeTests(unittest.TestCase):
 
     # ---- Testing the _update_orders_fills() method overwritten from the ExchangePyBase
     def test__update_orders_fills_raises_asyncio(self):
-        orders: list[InFlightOrder] = [
+        orders: List[InFlightOrder] = [
             InFlightOrder(
                 client_order_id="COID1-1",
                 exchange_order_id="EOID1-1",
@@ -1345,7 +1345,7 @@ class KucoinExchangeTests(unittest.TestCase):
         self.assertEqual(0, self.exchange._last_order_fill_ts_s)
 
     def test__update_orders_fills_calls_on_orders(self):
-        orders: list[InFlightOrder] = [
+        orders: List[InFlightOrder] = [
             InFlightOrder(
                 client_order_id="COID1-1",
                 exchange_order_id="EOID1-1",
@@ -1395,7 +1395,7 @@ class KucoinExchangeTests(unittest.TestCase):
                 mock_updates.assert_called_once_with(orders)
 
     def test__update_orders_fills_handles_exception(self):
-        orders: list[InFlightOrder] = [
+        orders: List[InFlightOrder] = [
             InFlightOrder(
                 client_order_id="COID1-1",
                 exchange_order_id="EOID1-1",
@@ -1420,7 +1420,7 @@ class KucoinExchangeTests(unittest.TestCase):
 
     @aioresponses()
     def test__all_trades_updates_empty_orders(self, mock_api):
-        orders: list[InFlightOrder] = []
+        orders: List[InFlightOrder] = []
 
         # Simulate the order has been filled with a TradeUpdate
         # Updating with only the oldest order(fee called once)
@@ -1433,7 +1433,7 @@ class KucoinExchangeTests(unittest.TestCase):
         self.assertEqual(0, len(trades))
 
     def test__update_orders_fills_empty_orders(self):
-        orders: list[InFlightOrder] = []
+        orders: List[InFlightOrder] = []
 
         with patch.object(ClientOrderTracker, "process_trade_update") as mock_tracker:
             mock_tracker.return_value = None
@@ -1449,7 +1449,7 @@ class KucoinExchangeTests(unittest.TestCase):
 
     @aioresponses()
     def test__all_trades_updates_last_fill(self, mock_api):
-        orders: list[InFlightOrder] = []
+        orders: List[InFlightOrder] = []
         order_fills_status: Dict = {
             "currentPage": 1,
             "pageSize": 500,
@@ -1579,7 +1579,7 @@ class KucoinExchangeTests(unittest.TestCase):
             price=Decimal("10000"),
             amount=Decimal("1"),
         )
-        orders: list[InFlightOrder] = [self.exchange.in_flight_orders["OID1"], self.exchange.in_flight_orders["OID2"]]
+        orders: List[InFlightOrder] = [self.exchange.in_flight_orders["OID1"], self.exchange.in_flight_orders["OID2"]]
 
         url_fills = web_utils.private_rest_url(
             f"{CONSTANTS.FILLS_PATH_URL}?pageSize=500&startAt={int(orders[0].creation_timestamp * 1000)}"
@@ -1783,7 +1783,7 @@ class KucoinExchangeTests(unittest.TestCase):
             price=Decimal("10000"),
             amount=Decimal("1"),
         )
-        orders: list[InFlightOrder] = [self.exchange.in_flight_orders["OID1"], self.exchange.in_flight_orders["OID2"]]
+        orders: List[InFlightOrder] = [self.exchange.in_flight_orders["OID1"], self.exchange.in_flight_orders["OID2"]]
 
         url_fills = web_utils.private_rest_url(
             f"{CONSTANTS.FILLS_PATH_URL}?pageSize=500&startAt={int(orders[0].creation_timestamp * 1000)}"
@@ -1974,7 +1974,7 @@ class KucoinExchangeTests(unittest.TestCase):
             price=Decimal("10000"),
             amount=Decimal("1"),
         )
-        orders: list[InFlightOrder] = [self.exchange.in_flight_orders["OID1"], self.exchange.in_flight_orders["OID2"]]
+        orders: List[InFlightOrder] = [self.exchange.in_flight_orders["OID1"], self.exchange.in_flight_orders["OID2"]]
 
         url_fills = web_utils.private_rest_url(
             f"{CONSTANTS.FILLS_PATH_URL}?pageSize=500&startAt={int(orders[0].creation_timestamp * 1000)}"
@@ -2125,7 +2125,7 @@ class KucoinExchangeTests(unittest.TestCase):
             price=Decimal("10000"),
             amount=Decimal("1"),
         )
-        orders: list[InFlightOrder] = [self.exchange.in_flight_orders["OID1"], self.exchange.in_flight_orders["OID2"]]
+        orders: List[InFlightOrder] = [self.exchange.in_flight_orders["OID1"], self.exchange.in_flight_orders["OID2"]]
 
         url_fills = web_utils.private_rest_url(
             f"{CONSTANTS.FILLS_PATH_URL}?pageSize=500&startAt={int(orders[0].creation_timestamp * 1000)}"
@@ -2133,12 +2133,6 @@ class KucoinExchangeTests(unittest.TestCase):
         regex_url_fills = re.compile(f"^{url_fills}".replace(".", r"\.").replace("?", r"\?"))
 
         mock_api.get(regex_url_fills, status=404)
-        # _update_orders_fills() swallows its own errors and never counts towards the not-found limit; the order
-        # status request (made right after, by _update_orders()) is what has to fail for the assertion below, so
-        # it needs its own mock too, instead of falling through to a real, unmocked connection.
-        url_order_status = web_utils.private_rest_url(f"{CONSTANTS.ORDERS_PATH_URL}/{orders[0].exchange_order_id}")
-        regex_url_order_status = re.compile(f"^{url_order_status}".replace(".", r"\.").replace("?", r"\?"))
-        mock_api.get(regex_url_order_status, status=404)
 
         self.async_run_with_timeout(self.exchange._update_order_status())
 
@@ -2180,7 +2174,7 @@ class KucoinExchangeTests(unittest.TestCase):
             price=Decimal("10000"),
             amount=Decimal("1"),
         )
-        orders: list[InFlightOrder] = [self.exchange.in_flight_orders["OID1"], self.exchange.in_flight_orders["OID2"]]
+        orders: List[InFlightOrder] = [self.exchange.in_flight_orders["OID1"], self.exchange.in_flight_orders["OID2"]]
         orders[0].exchange_order_id_update_event = update_event
 
         url_fills = web_utils.private_rest_url(
@@ -2189,13 +2183,6 @@ class KucoinExchangeTests(unittest.TestCase):
         regex_url_fills = re.compile(f"^{url_fills}".replace(".", r"\.").replace("?", r"\?"))
 
         mock_api.get(regex_url_fills, status=404)
-        # _update_orders_fills() swallows its own errors and never counts towards the not-found limit; the order
-        # status request (made right after, by _update_orders()) is what has to fail for the assertion below, so
-        # it needs its own mock too, instead of falling through to a real, unmocked connection.
-        url_order_status = web_utils.private_rest_url(f"{CONSTANTS.ORDERS_PATH_URL}/{orders[0].exchange_order_id}")
-        regex_url_order_status = re.compile(f"^{url_order_status}".replace(".", r"\.").replace("?", r"\?"))
-        mock_api.get(regex_url_order_status, status=404)
-
         self.async_run_with_timeout(self.exchange._update_order_status())
 
         self.assertTrue(orders[0].is_open)

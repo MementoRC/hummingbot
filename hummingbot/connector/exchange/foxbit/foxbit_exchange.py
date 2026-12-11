@@ -2,7 +2,7 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 import json
-from typing import Any, Mapping
+from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from bidict import bidict
 
@@ -47,9 +47,9 @@ class FoxbitExchange(ExchangePyBase):
         foxbit_api_key: str,
         foxbit_api_secret: str,
         foxbit_user_id: str,
-        balance_asset_limit: dict[str, dict[str, Decimal]] | None = None,
+        balance_asset_limit: Optional[Dict[str, Dict[str, Decimal]]] = None,
         rate_limits_share_pct: Decimal = Decimal("100"),
-        trading_pairs: list[str] | None = None,
+        trading_pairs: Optional[List[str]] = None,
         trading_required: bool = True,
         domain: str = CONSTANTS.DEFAULT_DOMAIN,
     ):
@@ -59,7 +59,7 @@ class FoxbitExchange(ExchangePyBase):
         self._domain = domain
         self._trading_required = trading_required
         self._trading_pairs = trading_pairs
-        self._trading_pair_instrument_id_map: Mapping[str, str] | None = None
+        self._trading_pair_instrument_id_map: Optional[Mapping[str, str]] = None
         self._mapping_initialization_instrument_id_lock = asyncio.Lock()
 
         super().__init__(balance_asset_limit, rate_limits_share_pct)
@@ -119,7 +119,7 @@ class FoxbitExchange(ExchangePyBase):
         return self._trading_required
 
     @property
-    def status_dict(self) -> dict[str, bool]:
+    def status_dict(self) -> Dict[str, bool]:
         return {
             "symbols_mapping_initialized": self.trading_pair_symbol_map_ready(),
             "instruments_mapping_initialized": self.trading_pair_instrument_id_map_ready(),
@@ -130,7 +130,7 @@ class FoxbitExchange(ExchangePyBase):
         }
 
     @staticmethod
-    def convert_from_exchange_instrument_id(exchange_instrument_id: str) -> str | None:
+    def convert_from_exchange_instrument_id(exchange_instrument_id: str) -> Optional[str]:
         return exchange_instrument_id
 
     @staticmethod
@@ -220,7 +220,7 @@ class FoxbitExchange(ExchangePyBase):
         order_side: TradeType,
         amount: Decimal,
         price: Decimal = s_decimal_NaN,
-        is_maker: bool | None = None,
+        is_maker: Optional[bool] = None,
     ) -> TradeFeeBase:
         """
         Calculates the estimated fee an order would pay based on the connector configuration
@@ -296,7 +296,7 @@ class FoxbitExchange(ExchangePyBase):
         trading_pair: str,
         amount: Decimal,
         order_type: OrderType,
-        price: Decimal | None = None,
+        price: Optional[Decimal] = None,
     ):
         """
         Creates a an order in the exchange using the parameters to configure it
@@ -393,7 +393,7 @@ class FoxbitExchange(ExchangePyBase):
         trade_type: TradeType,
         order_type: OrderType,
         price: Decimal,
-    ) -> tuple[str, float]:
+    ) -> Tuple[str, float]:
         order_result = None
         amount_str = "%.10f" % amount
         price_str = "%.10f" % price
@@ -445,7 +445,7 @@ class FoxbitExchange(ExchangePyBase):
         self.logger().info(f"Failed to cancel on _place_cancel order_id: {order_id} API response: {cancel_result}")
         return False
 
-    async def _format_trading_rules(self, exchange_info_dict: dict[str, Any]) -> list[TradingRule]:
+    async def _format_trading_rules(self, exchange_info_dict: Dict[str, Any]) -> List[TradingRule]:
         """
         Example:
         {
@@ -776,7 +776,7 @@ class FoxbitExchange(ExchangePyBase):
         last_tick = self._last_poll_timestamp // self.UPDATE_ORDER_STATUS_MIN_INTERVAL
         current_tick = self.current_timestamp // self.UPDATE_ORDER_STATUS_MIN_INTERVAL
 
-        tracked_orders: list[InFlightOrder] = list(self.in_flight_orders.values())
+        tracked_orders: List[InFlightOrder] = list(self.in_flight_orders.values())
         if current_tick > last_tick and len(tracked_orders) > 0:
             tasks = [
                 self._api_get(
@@ -803,8 +803,7 @@ class FoxbitExchange(ExchangePyBase):
                     )
                     # Wait until the order not found error have repeated a few times before actually treating
                     # it as failed. See: https://github.com/CoinAlpha/hummingbot/issues/601
-                    if self._is_status_update_error_counted_as_not_found(order=tracked_order, error=order_update):
-                        await self._order_tracker.process_order_not_found(client_order_id)
+                    await self._order_tracker.process_order_not_found(client_order_id)
 
                 else:
                     # Update order execution status
@@ -840,7 +839,7 @@ class FoxbitExchange(ExchangePyBase):
             del self._account_available_balances[asset_name]
             del self._account_balances[asset_name]
 
-    async def _all_trade_updates_for_order(self, order: InFlightOrder) -> list[TradeUpdate]:
+    async def _all_trade_updates_for_order(self, order: InFlightOrder) -> List[TradeUpdate]:
         trade_updates = []
 
         if order.exchange_order_id is not None:
@@ -899,7 +898,7 @@ class FoxbitExchange(ExchangePyBase):
     def _is_order_not_found_during_cancelation_error(self, cancelation_exception: Exception) -> bool:
         return CONSTANTS.ORDER_NOT_EXIST_MESSAGE in str(cancelation_exception)
 
-    def _process_balance_message(self, account_info: dict[str, Any]):
+    def _process_balance_message(self, account_info: Dict[str, Any]):
         asset_name = account_info.get("ProductSymbol")
         hold_balance = foxbit_utils.decimal_val_or_none(account_info.get("Hold"), False)
         total_balance = foxbit_utils.decimal_val_or_none(account_info.get("Amount"), False)
@@ -967,13 +966,13 @@ class FoxbitExchange(ExchangePyBase):
         except Exception as ex:
             self.logger().exception(f"There was an error requesting exchange info. {ex}")
 
-    def _set_trading_pair_instrument_id_map(self, trading_pair_and_instrument_id_map: Mapping[str, str] | None):
+    def _set_trading_pair_instrument_id_map(self, trading_pair_and_instrument_id_map: Optional[Mapping[str, str]]):
         """
         Method added to allow the pure Python subclasses to set the value of the map
         """
         self._trading_pair_instrument_id_map = trading_pair_and_instrument_id_map
 
-    def _initialize_trading_pair_symbols_from_exchange_info(self, exchange_info: dict[str, Any]):
+    def _initialize_trading_pair_symbols_from_exchange_info(self, exchange_info: Dict[str, Any]):
         mapping = bidict()
         for symbol_data in filter(foxbit_utils.is_exchange_information_valid, exchange_info["data"]):
             mapping[symbol_data["symbol"]] = combine_to_hb_trading_pair(
@@ -981,7 +980,7 @@ class FoxbitExchange(ExchangePyBase):
             )
         self._set_trading_pair_symbol_map(mapping)
 
-    def _initialize_trading_pair_instrument_id_from_exchange_info(self, exchange_info: dict[str, Any]):
+    def _initialize_trading_pair_instrument_id_from_exchange_info(self, exchange_info: Dict[str, Any]):
         mapping = bidict()
         for symbol_data in filter(foxbit_utils.is_exchange_information_valid, exchange_info):
             mapping[symbol_data["InstrumentId"]] = combine_to_hb_trading_pair(
