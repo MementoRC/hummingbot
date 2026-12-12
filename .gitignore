@@ -56,9 +56,6 @@ debug.log
 /*.egg-info
 *.whl
 
-# uv-managed venv
-/.venv
-
 
 # VSCode
 .vscode/

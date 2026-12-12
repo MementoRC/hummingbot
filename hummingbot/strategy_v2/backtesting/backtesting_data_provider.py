@@ -1,6 +1,5 @@
 from decimal import Decimal
 import logging
-from typing import Dict, Optional
 
 import pandas as pd
 
@@ -30,17 +29,9 @@ class BacktestingDataProvider(MarketDataProvider):
     # `_update_trading_rules` and the candle feed both work without a connector config.
     # Leaving them excluded made `initialize_trading_rules` dereference None
     # ("'NoneType' object has no attribute '_update_trading_rules'").
-    EXCLUDED_CONNECTORS = [
-        "dydx_perpetual",
-        "coinbase_advanced_trade",
-        "kraken",
-        "dydx_v4_perpetual",
-        "hitbtc",
-        "injective_v2_perpetual",
-        "injective_v2",
-    ]
+    EXCLUDED_CONNECTORS = ["dydx_perpetual", "coinbase_advanced_trade", "kraken", "dydx_v4_perpetual", "hitbtc"]
 
-    def __init__(self, connectors: Dict[str, ConnectorBase]):
+    def __init__(self, connectors: dict[str, ConnectorBase]):
         super().__init__(connectors)
         self.start_time = None
         self.end_time = None
@@ -48,7 +39,7 @@ class BacktestingDataProvider(MarketDataProvider):
         self._time = None
         self.trading_rules = {}
         self.conn_settings = AllConnectorSettings.get_connector_settings()
-        self.connectors = LazyDict[str, Optional[ConnectorBase]](
+        self.connectors = LazyDict[str, ConnectorBase | None](
             lambda name: (
                 self.get_connector(name)
                 if (
