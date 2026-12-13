@@ -35,6 +35,19 @@ class BudgetChecker:
         """
         self._locked_collateral.clear()
 
+    def release_locked_collateral(self, order_candidate: OrderCandidate) -> OrderCandidate:
+        """
+        Frees the collateral previously locked for a single order candidate, leaving the collateral locked
+        for other candidates untouched. The candidate should be the one returned when it was locked.
+
+        :param order_candidate: The candidate whose collateral should be released.
+        :return: The same order candidate.
+        """
+        for token, amount in order_candidate.collateral_dict.items():
+            if token in self._locked_collateral:
+                self._locked_collateral[token] = max(Decimal("0"), self._locked_collateral[token] - amount)
+        return order_candidate
+
     def adjust_candidates(
         self, order_candidates: List[OrderCandidate], all_or_none: bool = True
     ) -> List[OrderCandidate]:

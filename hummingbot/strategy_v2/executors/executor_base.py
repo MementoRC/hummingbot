@@ -364,7 +364,7 @@ class ExecutorBase(RunnableBase):
 
     def unlock_order_candidate(self, exchange: str, order_candidate: OrderCandidate) -> OrderCandidate:
         """
-        Adjusts and locks the order candidate based on the budget checker of the specified exchange.
+        Releases the collateral locked for the order candidate on the budget checker of the specified exchange.
         """
         return self.connectors[exchange].budget_checker.release_locked_collateral(order_candidate)
 

@@ -461,6 +461,48 @@ class BudgetCheckerTest(unittest.TestCase):
         self.assertEqual(Decimal("0"), third_adjusted_candidate.amount)
         self.assertIsNone(third_adjusted_candidate.order_collateral)
 
+    def test_release_locked_collateral_releases_only_given_candidate(self):
+        self.exchange.set_balance(self.base_asset, Decimal("10"))
+
+        def make_candidate(amount: str) -> OrderCandidate:
+            return OrderCandidate(
+                trading_pair=self.trading_pair,
+                is_maker=True,
+                order_type=OrderType.LIMIT,
+                order_side=TradeType.SELL,
+                amount=Decimal(amount),
+                price=Decimal("2"),
+            )
+
+        first = self.budget_checker.adjust_candidate_and_lock_available_collateral(make_candidate("3"))
+        self.budget_checker.adjust_candidate_and_lock_available_collateral(make_candidate("4"))
+        self.assertEqual(Decimal("7"), self.budget_checker._locked_collateral[self.base_asset])
+
+        released = self.budget_checker.release_locked_collateral(first)
+
+        self.assertIs(first, released)
+        self.assertEqual(Decimal("4"), self.budget_checker._locked_collateral[self.base_asset])
+
+    def test_release_locked_collateral_never_goes_negative(self):
+        candidate = OrderCandidate(
+            trading_pair=self.trading_pair,
+            is_maker=True,
+            order_type=OrderType.LIMIT,
+            order_side=TradeType.SELL,
+            amount=Decimal("3"),
+            price=Decimal("2"),
+        )
+        populated = self.budget_checker.populate_collateral_entries(candidate)
+
+        self.budget_checker.release_locked_collateral(populated)
+
+        self.assertNotIn(self.base_asset, self.budget_checker._locked_collateral)
+
+        self.budget_checker._locked_collateral[self.base_asset] = Decimal("1")
+        self.budget_checker.release_locked_collateral(populated)
+
+        self.assertEqual(Decimal("0"), self.budget_checker._locked_collateral[self.base_asset])
+
     def test_reset_locked_collateral(self):
         self.exchange.set_balance(self.base_asset, Decimal("10"))
 
