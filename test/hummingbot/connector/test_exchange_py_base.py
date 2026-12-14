@@ -1,7 +1,7 @@
 import asyncio
-import unittest
 from decimal import Decimal
-from typing import Any, Awaitable, Dict, List, Optional, Tuple
+from typing import Any, Awaitable, List
+import unittest
 from unittest.mock import MagicMock
 
 import aiohttp
@@ -27,7 +27,7 @@ class MockExchangePyBase(ExchangePyBase):
     error-classification logic (not a real connector's behavior) is what's under test.
     """
 
-    place_cancel_exception: Optional[Exception] = None
+    place_cancel_exception: Exception | None = None
 
     @property
     def name(self) -> str:
@@ -66,7 +66,7 @@ class MockExchangePyBase(ExchangePyBase):
         return ""
 
     @property
-    def trading_pairs(self) -> List[str]:
+    def trading_pairs(self) -> list[str]:
         return ["COINALPHA-HBOT"]
 
     @property
@@ -77,7 +77,7 @@ class MockExchangePyBase(ExchangePyBase):
     def is_trading_required(self) -> bool:
         return False
 
-    def supported_order_types(self) -> List[OrderType]:
+    def supported_order_types(self) -> list[OrderType]:
         return [OrderType.LIMIT]
 
     def _is_request_exception_related_to_time_synchronizer(self, request_exception: Exception) -> bool:
@@ -95,14 +95,26 @@ class MockExchangePyBase(ExchangePyBase):
         return True
 
     async def _place_order(
-        self, order_id: str, trading_pair: str, amount: Decimal, trade_type: TradeType,
-        order_type: OrderType, price: Decimal, **kwargs,
-    ) -> Tuple[str, float]:
+        self,
+        order_id: str,
+        trading_pair: str,
+        amount: Decimal,
+        trade_type: TradeType,
+        order_type: OrderType,
+        price: Decimal,
+        **kwargs,
+    ) -> tuple[str, float]:
         raise NotImplementedError
 
     def _get_fee(
-        self, base_currency: str, quote_currency: str, order_type: OrderType, order_side: TradeType,
-        amount: Decimal, price: Decimal = Decimal("NaN"), is_maker: Optional[bool] = None,
+        self,
+        base_currency: str,
+        quote_currency: str,
+        order_type: OrderType,
+        order_side: TradeType,
+        amount: Decimal,
+        price: Decimal = Decimal("NaN"),
+        is_maker: bool | None = None,
     ) -> AddedToCostTradeFee:
         raise NotImplementedError
 
@@ -112,13 +124,13 @@ class MockExchangePyBase(ExchangePyBase):
     async def _user_stream_event_listener(self):
         raise NotImplementedError
 
-    async def _format_trading_rules(self, exchange_info_dict: Dict[str, Any]) -> List:
+    async def _format_trading_rules(self, exchange_info_dict: dict[str, Any]) -> List:
         raise NotImplementedError
 
     async def _update_balances(self):
         raise NotImplementedError
 
-    async def _all_trade_updates_for_order(self, order: InFlightOrder) -> List[TradeUpdate]:
+    async def _all_trade_updates_for_order(self, order: InFlightOrder) -> list[TradeUpdate]:
         return []
 
     async def _request_order_status(self, tracked_order: InFlightOrder):
@@ -133,7 +145,7 @@ class MockExchangePyBase(ExchangePyBase):
     def _create_user_stream_data_source(self):
         return MagicMock()
 
-    def _initialize_trading_pair_symbols_from_exchange_info(self, exchange_info: Dict[str, Any]):
+    def _initialize_trading_pair_symbols_from_exchange_info(self, exchange_info: dict[str, Any]):
         pass
 
 
@@ -160,7 +172,7 @@ class ExchangePyBaseTransientErrorTest(unittest.TestCase):
     def async_run_with_timeout(self, coroutine: Awaitable, timeout: float = 1):
         return self.ev_loop.run_until_complete(asyncio.wait_for(coroutine, timeout))
 
-    def _track_order(self, exchange_order_id: Optional[str] = "someExchangeOrderId") -> InFlightOrder:
+    def _track_order(self, exchange_order_id: str | None = "someExchangeOrderId") -> InFlightOrder:
         order = InFlightOrder(
             client_order_id="someClientOrderId",
             exchange_order_id=exchange_order_id,
