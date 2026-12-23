@@ -1,6 +1,5 @@
 import asyncio
 from decimal import Decimal
-from test.isolated_asyncio_wrapper_test_case import IsolatedAsyncioWrapperTestCase
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from controllers.generic.xemm_multiple_levels import XEMMMultipleLevels, XEMMMultipleLevelsConfig
@@ -11,10 +10,10 @@ from hummingbot.strategy_v2.executors.xemm_executor.data_types import XEMMExecut
 from hummingbot.strategy_v2.models.base import RunnableStatus
 from hummingbot.strategy_v2.models.executors import CloseType
 from hummingbot.strategy_v2.models.executors_info import ExecutorInfo
+from test.isolated_asyncio_wrapper_test_case import IsolatedAsyncioWrapperTestCase
 
 
 class TestXEMMMultipleLevelsBackoff(IsolatedAsyncioWrapperTestCase):
-
     TARGET = Decimal("0.0001")
 
     def setUp(self):
@@ -37,18 +36,24 @@ class TestXEMMMultipleLevelsBackoff(IsolatedAsyncioWrapperTestCase):
             max_executors_imbalance=2,
             total_amount_quote=Decimal("48"),
         )
-        with patch.object(XEMMMultipleLevels, "_initialize_gas_tokens"), \
-                patch.object(XEMMMultipleLevels, "initialize_rate_sources"):
+        with (
+            patch.object(XEMMMultipleLevels, "_initialize_gas_tokens"),
+            patch.object(XEMMMultipleLevels, "initialize_rate_sources"),
+        ):
             self.controller = XEMMMultipleLevels(
                 config=self.config,
                 market_data_provider=self.market_data_provider,
                 actions_queue=self.actions_queue,
             )
 
-    def _executor_info(self, executor_id: str, side: TradeType = TradeType.BUY,
-                       close_type: CloseType = None,
-                       filled_amount_quote: Decimal = Decimal("0"),
-                       cum_fees_quote: Decimal = Decimal("0")) -> ExecutorInfo:
+    def _executor_info(
+        self,
+        executor_id: str,
+        side: TradeType = TradeType.BUY,
+        close_type: CloseType = None,
+        filled_amount_quote: Decimal = Decimal("0"),
+        cum_fees_quote: Decimal = Decimal("0"),
+    ) -> ExecutorInfo:
         if side == TradeType.BUY:
             buying_market = ConnectorPair(connector_name="hyperliquid", trading_pair="USOL-USDC")
             selling_market = ConnectorPair(connector_name="binance", trading_pair="SOL-USDT")
@@ -85,12 +90,14 @@ class TestXEMMMultipleLevelsBackoff(IsolatedAsyncioWrapperTestCase):
         )
 
     def _buy_actions(self):
-        return [action for action in self.controller.determine_executor_actions()
-                if action.executor_config.maker_side == TradeType.BUY]
+        return [
+            action
+            for action in self.controller.determine_executor_actions()
+            if action.executor_config.maker_side == TradeType.BUY
+        ]
 
     async def test_backs_off_after_insufficient_balance(self):
-        self.controller.executors_info = [
-            self._executor_info("failed-1", close_type=CloseType.INSUFFICIENT_BALANCE)]
+        self.controller.executors_info = [self._executor_info("failed-1", close_type=CloseType.INSUFFICIENT_BALANCE)]
 
         self.market_data_provider.time.return_value = 1000.0
         self.assertEqual(self._buy_actions(), [])
@@ -104,8 +111,7 @@ class TestXEMMMultipleLevelsBackoff(IsolatedAsyncioWrapperTestCase):
     async def test_successful_trade_resets_backoff(self):
         # A balance failure backs the level off.
         self.market_data_provider.time.return_value = 1000.0
-        self.controller.executors_info = [
-            self._executor_info("failed-1", close_type=CloseType.INSUFFICIENT_BALANCE)]
+        self.controller.executors_info = [self._executor_info("failed-1", close_type=CloseType.INSUFFICIENT_BALANCE)]
         self.assertEqual(self._buy_actions(), [])
         self.market_data_provider.time.return_value = 1001.0
         self.assertEqual(self._buy_actions(), [])
@@ -113,16 +119,14 @@ class TestXEMMMultipleLevelsBackoff(IsolatedAsyncioWrapperTestCase):
         # A completed trade on the same level paid fees, so balances changed and the
         # level may retry immediately instead of waiting out the backoff.
         self.market_data_provider.time.return_value = 1002.0
-        self.controller.executors_info = [
-            self._executor_info("traded-1", cum_fees_quote=Decimal("0.01"))]
+        self.controller.executors_info = [self._executor_info("traded-1", cum_fees_quote=Decimal("0.01"))]
         self.assertEqual(len(self._buy_actions()), 1)
 
     async def test_backs_off_after_rejected_maker_submission(self):
         # The exchange rejects the maker order and the executor closes FAILED with
         # no fill. That must back the level off like an insufficient-balance close.
         self.market_data_provider.time.return_value = 1000.0
-        self.controller.executors_info = [
-            self._executor_info("rejected-1", close_type=CloseType.FAILED)]
+        self.controller.executors_info = [self._executor_info("rejected-1", close_type=CloseType.FAILED)]
         self.assertEqual(self._buy_actions(), [])
 
         self.market_data_provider.time.return_value = 1004.0
@@ -133,15 +137,14 @@ class TestXEMMMultipleLevelsBackoff(IsolatedAsyncioWrapperTestCase):
 
     async def test_failed_executor_with_fills_resets_instead_of_penalizing(self):
         self.market_data_provider.time.return_value = 1000.0
-        self.controller.executors_info = [
-            self._executor_info("rejected-1", close_type=CloseType.FAILED)]
+        self.controller.executors_info = [self._executor_info("rejected-1", close_type=CloseType.FAILED)]
         self.assertEqual(self._buy_actions(), [])
 
         # A failure after a real fill paid fees, so it must reset the backoff.
         self.market_data_provider.time.return_value = 1002.0
         self.controller.executors_info = [
-            self._executor_info("failed-with-fill", close_type=CloseType.FAILED,
-                                cum_fees_quote=Decimal("0.01"))]
+            self._executor_info("failed-with-fill", close_type=CloseType.FAILED, cum_fees_quote=Decimal("0.01"))
+        ]
         self.assertEqual(len(self._buy_actions()), 1)
 
     async def test_backoff_is_capped_and_the_level_keeps_retrying(self):
@@ -150,8 +153,7 @@ class TestXEMMMultipleLevelsBackoff(IsolatedAsyncioWrapperTestCase):
         now = 1000.0
         for index in range(self.controller.LEVEL_BACKOFF_ERROR_AFTER + 3):
             self.market_data_provider.time.return_value = now
-            self.controller.executors_info = [
-                self._executor_info(f"failed-{index}", close_type=CloseType.FAILED)]
+            self.controller.executors_info = [self._executor_info(f"failed-{index}", close_type=CloseType.FAILED)]
             self.assertEqual(self._buy_actions(), [])
             now += self.controller.LEVEL_BACKOFF_MAX + 1
 
@@ -165,7 +167,8 @@ class TestXEMMMultipleLevelsBackoff(IsolatedAsyncioWrapperTestCase):
         for index in range(6):
             self.market_data_provider.time.return_value = now
             self.controller.executors_info = [
-                self._executor_info(f"failed-{index}", close_type=CloseType.INSUFFICIENT_BALANCE)]
+                self._executor_info(f"failed-{index}", close_type=CloseType.INSUFFICIENT_BALANCE)
+            ]
             self._buy_actions()
             delays.append(self.controller._level_backoff_until[(TradeType.BUY, self.TARGET)] - now)
             now += 100
@@ -175,14 +178,14 @@ class TestXEMMMultipleLevelsBackoff(IsolatedAsyncioWrapperTestCase):
         # The buy level ran out of quote balance. A sell fill brings quote balance
         # back, so the buy level may retry at once.
         self.market_data_provider.time.return_value = 1000.0
-        self.controller.executors_info = [
-            self._executor_info("buy-failed", close_type=CloseType.INSUFFICIENT_BALANCE)]
+        self.controller.executors_info = [self._executor_info("buy-failed", close_type=CloseType.INSUFFICIENT_BALANCE)]
         self.assertEqual(self._buy_actions(), [])
 
         self.market_data_provider.time.return_value = 1001.0
         self.controller.executors_info = [
             self._executor_info("buy-failed", close_type=CloseType.INSUFFICIENT_BALANCE),
-            self._executor_info("sell-traded", side=TradeType.SELL, cum_fees_quote=Decimal("0.01"))]
+            self._executor_info("sell-traded", side=TradeType.SELL, cum_fees_quote=Decimal("0.01")),
+        ]
         self.assertEqual(len(self._buy_actions()), 1)
 
     async def test_an_old_trade_does_not_clear_a_newer_failure(self):
@@ -195,7 +198,9 @@ class TestXEMMMultipleLevelsBackoff(IsolatedAsyncioWrapperTestCase):
 
         self.market_data_provider.time.return_value = 1010.0
         self.controller.executors_info = [
-            traded, self._executor_info("failed-1", close_type=CloseType.INSUFFICIENT_BALANCE)]
+            traded,
+            self._executor_info("failed-1", close_type=CloseType.INSUFFICIENT_BALANCE),
+        ]
         self.assertEqual(self._buy_actions(), [])
         self.market_data_provider.time.return_value = 1012.0
         self.assertEqual(self._buy_actions(), [])
@@ -206,7 +211,6 @@ class TestXEMMMultipleLevelsBackoff(IsolatedAsyncioWrapperTestCase):
         key = (TradeType.BUY, self.TARGET)
         self.controller._level_failures[key] = 5000
         self.market_data_provider.time.return_value = 1000.0
-        self.controller.executors_info = [
-            self._executor_info("failed-5001", close_type=CloseType.INSUFFICIENT_BALANCE)]
+        self.controller.executors_info = [self._executor_info("failed-5001", close_type=CloseType.INSUFFICIENT_BALANCE)]
         self.assertEqual(self._buy_actions(), [])
         self.assertEqual(self.controller._level_backoff_until[key], 1000.0 + self.controller.LEVEL_BACKOFF_MAX)
