@@ -3,8 +3,10 @@ from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
 
 from hummingbot.connector.client_order_tracker import ClientOrderTracker
 from hummingbot.connector.exchange_py_base import ExchangePyBase
+from hummingbot.connector.test_support.mock_paper_exchange import MockPaperExchange
 from hummingbot.core.data_type.common import OrderType, PriceType, TradeType
 from hummingbot.core.data_type.order_book import OrderBook
+from hummingbot.core.data_type.order_candidate import OrderCandidate
 from hummingbot.core.data_type.trade_fee import AddedToCostTradeFee
 from hummingbot.core.event.events import (
     BuyOrderCompletedEvent,
@@ -167,6 +169,54 @@ class TestExecutorBase(IsolatedAsyncioWrapperTestCase, LoggerMixinForTest):
         self.assertEqual(balance, Decimal("0.0"))
         available_balance = self.component.get_available_balance("connector1", "ETH")
         self.assertEqual(available_balance, Decimal("0.0"))
+
+    def test_lock_order_candidate_delegates_to_budget_checker(self):
+        budget_checker = MagicMock()
+        locked = MagicMock()
+        budget_checker.adjust_candidate_and_lock_available_collateral.return_value = locked
+        self.component.connectors = {"connector1": MagicMock(budget_checker=budget_checker)}
+        candidate = MagicMock()
+
+        result = self.component.lock_order_candidate("connector1", candidate)
+
+        self.assertIs(result, locked)
+        budget_checker.adjust_candidate_and_lock_available_collateral.assert_called_once_with(candidate)
+
+    def test_unlock_order_candidate_delegates_to_budget_checker(self):
+        budget_checker = MagicMock()
+        released = MagicMock()
+        budget_checker.release_locked_collateral.return_value = released
+        self.component.connectors = {"connector1": MagicMock(budget_checker=budget_checker)}
+        candidate = MagicMock()
+
+        result = self.component.unlock_order_candidate("connector1", candidate)
+
+        self.assertIs(result, released)
+        budget_checker.release_locked_collateral.assert_called_once_with(candidate)
+
+    def test_lock_and_unlock_order_candidate_with_real_budget_checker(self):
+        exchange = MockPaperExchange()
+        exchange.set_balance("COINALPHA", Decimal("10"))
+        self.component.connectors = {"connector1": exchange}
+
+        def make_candidate(amount: str) -> OrderCandidate:
+            return OrderCandidate(
+                trading_pair="COINALPHA-HBOT",
+                is_maker=True,
+                order_type=OrderType.LIMIT,
+                order_side=TradeType.SELL,
+                amount=Decimal(amount),
+                price=Decimal("2"),
+            )
+
+        locks = exchange.budget_checker._locked_collateral
+        first = self.component.lock_order_candidate("connector1", make_candidate("3"))
+        self.component.lock_order_candidate("connector1", make_candidate("4"))
+        self.assertEqual(Decimal("7"), locks["COINALPHA"])
+
+        self.component.unlock_order_candidate("connector1", first)
+
+        self.assertEqual(Decimal("4"), locks["COINALPHA"])
 
     def test_get_in_flight_order(self):
         in_flight_orders = self.component.get_in_flight_order("connector1", "OID-BUY-1")
